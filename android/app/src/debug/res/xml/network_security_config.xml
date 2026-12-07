@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Konfigurasi Khusus Debug Build (flutter run):
+  Mengizinkan HTTP lokal di jaringan LAN pengembangan (mis. 192.168.x.x).
+  Tidak pernah ikut ke APK/AAB Release produksi.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
