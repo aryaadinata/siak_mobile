@@ -68,6 +68,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
   String _teacherId = '';
   String _teacherName = '';
   List<BkStudentOption> _studentOptions = [];
+  List<BkStudentOption> _allStudentOptions = [];
 
   // Tab 1: Catatan Konseling
   bool _loadingRecords = true;
@@ -259,9 +260,170 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
         ? existing['confidentiality'].toString()
         : 'Terbuka untuk Wali Kelas';
 
+    List<BkStudentOption> selectedStudents = [];
     List<Map<String, dynamic>> studentViolations = [];
     bool loadingViols = false;
     bool saving = false;
+
+    bool isMultiSession() => !isEdit && (sessionType == 'Kelompok' || sessionType == 'Mediasi');
+
+    Future<List<BkStudentOption>?> showMultiStudentPicker(List<BkStudentOption> currentSelected) async {
+      if (_allStudentOptions.isEmpty) {
+        final allOpts = await BkHelper.fetchStudentOptions(
+          teacherId: _teacherId,
+          academicYearId: _ay.id,
+          allSchoolStudents: true,
+        );
+        if (mounted) {
+          setState(() => _allStudentOptions = allOpts);
+        }
+      }
+      if (!mounted) return null;
+      final sourceList = _allStudentOptions.isNotEmpty ? _allStudentOptions : _studentOptions;
+      final selectedIds = currentSelected.map((s) => s.id).toSet();
+      final searchCtrl = TextEditingController();
+      return showDialog<List<BkStudentOption>>(
+        context: context,
+        builder: (dCtx) => StatefulBuilder(
+          builder: (dCtx, setDialogState) {
+            final q = searchCtrl.text.trim().toLowerCase();
+            final filtered = sourceList.where((s) {
+              if (q.isEmpty) return true;
+              return s.name.toLowerCase().contains(q) ||
+                  s.nis.toLowerCase().contains(q) ||
+                  s.className.toLowerCase().contains(q);
+            }).toList();
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 540, maxWidth: 440),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Pilih Peserta Didik (${selectedIds.length} dipilih)',
+                              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14.5),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(dCtx),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                      child: TextField(
+                        controller: searchCtrl,
+                        onChanged: (_) => setDialogState(() {}),
+                        decoration: bkInputDecoration('Cari nama, NIS, atau kelas...', prefixIcon: Icons.search_rounded),
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? Center(
+                              child: Text(
+                                'Siswa tidak ditemukan.',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textMuted),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.border),
+                              itemBuilder: (_, idx) {
+                                final st = filtered[idx];
+                                final checked = selectedIds.contains(st.id);
+                                return CheckboxListTile(
+                                  dense: true,
+                                  value: checked,
+                                  activeColor: _accentBlue,
+                                  title: Text(
+                                    st.name,
+                                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13),
+                                  ),
+                                  subtitle: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Kelas ${st.className} • NIS ${st.nis}',
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppColors.textSecondary),
+                                        ),
+                                      ),
+                                      if (!st.isAssigned)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.warning.withValues(alpha: 0.14),
+                                            borderRadius: BorderRadius.circular(99),
+                                          ),
+                                          child: Text(
+                                            'Lintas Binaan',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: const Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  onChanged: (v) {
+                                    setDialogState(() {
+                                      if (v == true) {
+                                        selectedIds.add(st.id);
+                                      } else {
+                                        selectedIds.remove(st.id);
+                                      }
+                                    });
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(dCtx),
+                              child: const Text('Batal'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                final picked = sourceList.where((s) => selectedIds.contains(s.id)).toList();
+                                Navigator.pop(dCtx, picked);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _accentBlue,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: Text('Pilih (${selectedIds.length})'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
 
     await showDialog(
       context: context,
@@ -291,7 +453,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          isEdit ? 'Edit Catatan Konseling' : 'Buat Catatan Konseling (BAP)',
+                          isEdit ? 'Edit Catatan Konseling' : 'Buat Catatan Konseling',
                           style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14.5),
                         ),
                       ),
@@ -309,80 +471,188 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        InkWell(
-                          onTap: () async {
-                            final picked = await showBkStudentPickerDialog(
-                              context,
-                              students: _studentOptions,
-                              selectedStudentId: studentId,
-                              title: 'Pilih Peserta Didik (Konseli)',
-                            );
-                            if (picked != null) {
-                              setModalState(() {
-                                studentId = picked.id;
-                                studentLabel = '${picked.name} (${picked.className} • NIS ${picked.nis})';
-                                loadingViols = true;
-                              });
-                              final sum = await BkHelper.fetchStudentSummary(picked.id);
-                              if (context.mounted) {
-                                setModalState(() {
-                                  studentViolations = (sum?['violations'] as List<dynamic>? ?? [])
-                                      .whereType<Map<String, dynamic>>()
-                                      .toList();
-                                  loadingViols = false;
-                                });
+                        // 1. Jenis Sesi & Bidang / Kategori di posisi paling atas
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: sessionType,
+                                isExpanded: true,
+                                decoration: bkInputDecoration('Jenis Sesi'),
+                                items: _sessionTypes.map((e) => DropdownMenuItem(value: e, child: Text(e, overflow: TextOverflow.ellipsis))).toList(),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setModalState(() {
+                                      sessionType = v;
+                                      if (isMultiSession()) {
+                                        if (studentId != null && selectedStudents.every((s) => s.id != studentId)) {
+                                          final match = _studentOptions.where((s) => s.id == studentId).toList();
+                                          if (match.isNotEmpty) selectedStudents.add(match.first);
+                                        }
+                                      } else if (selectedStudents.isNotEmpty && studentId == null) {
+                                        final first = selectedStudents.first;
+                                        studentId = first.id;
+                                        studentLabel = '${first.name} (${first.className} • NIS ${first.nis})';
+                                      }
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: category,
+                                isExpanded: true,
+                                decoration: bkInputDecoration('Bidang / Kategori'),
+                                items: _recordCategories.map((e) => DropdownMenuItem(value: e, child: Text(e, overflow: TextOverflow.ellipsis))).toList(),
+                                onChanged: (v) {
+                                  if (v != null) setModalState(() => category = v);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // 2. Pemilihan Peserta Didik (Multi-Select untuk Kelompok / Mediasi)
+                        if (isMultiSession()) ...[
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showMultiStudentPicker(selectedStudents);
+                              if (picked != null) {
+                                setModalState(() => selectedStudents = picked);
                               }
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: InputDecorator(
-                            decoration: bkInputDecoration('Peserta Didik (Konseli) *', prefixIcon: Icons.person_outline_rounded),
-                            child: Text(
-                              studentLabel.isNotEmpty ? studentLabel : 'Ketuk untuk mencari & memilih siswa...',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12.5,
-                                fontWeight: studentLabel.isNotEmpty ? FontWeight.w600 : FontWeight.normal,
-                                color: studentLabel.isNotEmpty ? AppColors.textPrimary : AppColors.textMuted,
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: InputDecorator(
+                              decoration: bkInputDecoration(
+                                'Peserta Didik ($sessionType — Bisa Pilih Beberapa) *',
+                                prefixIcon: Icons.groups_outlined,
+                              ),
+                              child: Text(
+                                selectedStudents.isEmpty
+                                    ? 'Ketuk untuk memilih beberapa siswa...'
+                                    : '${selectedStudents.length} siswa dipilih (ketuk untuk ubah)',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: selectedStudents.isNotEmpty ? FontWeight.w600 : FontWeight.normal,
+                                  color: selectedStudents.isNotEmpty ? AppColors.textPrimary : AppColors.textMuted,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        if (loadingViols)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8),
-                            child: LinearProgressIndicator(minHeight: 3),
-                          )
-                        else if (studentViolations.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFFDE68A)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Referensi Riwayat Pelanggaran Siswa (${studentViolations.length}):',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: const Color(0xFF92400E),
+                          if (selectedStudents.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: selectedStudents.map((st) {
+                                return Chip(
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  visualDensity: VisualDensity.compact,
+                                  backgroundColor: st.isAssigned
+                                      ? _accentBlue.withValues(alpha: 0.08)
+                                      : AppColors.warning.withValues(alpha: 0.12),
+                                  side: BorderSide(
+                                    color: st.isAssigned
+                                        ? _accentBlue.withValues(alpha: 0.25)
+                                        : AppColors.warning.withValues(alpha: 0.4),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                ...studentViolations.take(3).map(
-                                      (v) => Text(
-                                        '• ${BkHelper.formatDateIndo(v['date']?.toString())}: ${v['title'] ?? '-'}',
-                                        style: GoogleFonts.plusJakartaSans(fontSize: 11, color: const Color(0xFF78350F)),
-                                      ),
+                                  label: Text(
+                                    '${st.name} (${st.className})${st.isAssigned ? '' : ' • Lintas Binaan'}',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: st.isAssigned ? _accentBlue : const Color(0xFFB45309),
                                     ),
-                              ],
+                                  ),
+                                  deleteIcon: const Icon(Icons.close_rounded, size: 15, color: _accentBlue),
+                                  onDeleted: () {
+                                    setModalState(() {
+                                      selectedStudents.removeWhere((x) => x.id == st.id);
+                                    });
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ] else ...[
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showBkStudentPickerDialog(
+                                context,
+                                students: _studentOptions,
+                                selectedStudentId: studentId,
+                                title: 'Pilih Peserta Didik (Konseli)',
+                              );
+                              if (picked != null) {
+                                setModalState(() {
+                                  studentId = picked.id;
+                                  studentLabel = '${picked.name} (${picked.className} • NIS ${picked.nis})';
+                                  loadingViols = true;
+                                });
+                                final sum = await BkHelper.fetchStudentSummary(picked.id);
+                                if (context.mounted) {
+                                  setModalState(() {
+                                    studentViolations = (sum?['violations'] as List<dynamic>? ?? [])
+                                        .whereType<Map<String, dynamic>>()
+                                        .toList();
+                                    loadingViols = false;
+                                  });
+                                }
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: InputDecorator(
+                              decoration: bkInputDecoration('Peserta Didik (Konseli) *', prefixIcon: Icons.person_outline_rounded),
+                              child: Text(
+                                studentLabel.isNotEmpty ? studentLabel : 'Ketuk untuk mencari & memilih siswa...',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: studentLabel.isNotEmpty ? FontWeight.w600 : FontWeight.normal,
+                                  color: studentLabel.isNotEmpty ? AppColors.textPrimary : AppColors.textMuted,
+                                ),
+                              ),
                             ),
                           ),
+                          if (loadingViols)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: LinearProgressIndicator(minHeight: 3),
+                            )
+                          else if (studentViolations.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFFDE68A)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Referensi Riwayat Pelanggaran Siswa (${studentViolations.length}):',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: const Color(0xFF92400E),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ...studentViolations.take(3).map(
+                                        (v) => Text(
+                                          '• ${BkHelper.formatDateIndo(v['date']?.toString())}: ${v['title'] ?? '-'}',
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: const Color(0xFF78350F)),
+                                        ),
+                                      ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                         const SizedBox(height: 12),
 
@@ -423,34 +693,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
 
                         TextField(
                           controller: bapCtrl,
-                          decoration: bkInputDecoration('Nomor BAP (Opsional)', hint: 'Otomatis jika dikosongkan'),
-                        ),
-                        const SizedBox(height: 10),
-
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: sessionType,
-                                decoration: bkInputDecoration('Jenis Sesi'),
-                                items: _sessionTypes.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                                onChanged: (v) {
-                                  if (v != null) setModalState(() => sessionType = v);
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: category,
-                                decoration: bkInputDecoration('Bidang / Kategori'),
-                                items: _recordCategories.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                                onChanged: (v) {
-                                  if (v != null) setModalState(() => category = v);
-                                },
-                              ),
-                            ),
-                          ],
+                          decoration: bkInputDecoration('Kode Layanan (Opsional)', hint: 'Otomatis jika dikosongkan'),
                         ),
                         const SizedBox(height: 10),
 
@@ -540,7 +783,14 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                           onPressed: saving
                               ? null
                               : () async {
-                                  if (studentId == null) {
+                                  if (isMultiSession()) {
+                                    if (selectedStudents.isEmpty) {
+                                      ScaffoldMessenger.of(this.context).showSnackBar(
+                                        const SnackBar(content: Text('Pilih minimal satu peserta didik terlebih dahulu.')),
+                                      );
+                                      return;
+                                    }
+                                  } else if (studentId == null) {
                                     ScaffoldMessenger.of(this.context).showSnackBar(
                                       const SnackBar(content: Text('Pilih peserta didik terlebih dahulu.')),
                                     );
@@ -554,6 +804,60 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                                   }
                                   setModalState(() => saving = true);
                                   try {
+                                    if (isMultiSession()) {
+                                      int savedCount = 0;
+                                      String? lastError;
+                                      for (final st in selectedStudents) {
+                                        final payload = {
+                                          'bap_number': bapCtrl.text.trim(),
+                                          'date': dateCtrl.text.trim(),
+                                          'session_time': timeCtrl.text.trim(),
+                                          'location': locCtrl.text.trim(),
+                                          'student_id': st.id,
+                                          'counselor_id': int.tryParse(_teacherId),
+                                          'academic_year_id': _ay.id,
+                                          'session_type': sessionType,
+                                          'category': category,
+                                          'referral_source': referral,
+                                          'attendees': attendeesCtrl.text.trim(),
+                                          'problem_summary': problemCtrl.text.trim(),
+                                          'student_statement': statementCtrl.text.trim(),
+                                          'counseling_result': resultCtrl.text.trim(),
+                                          'follow_up_plan': followUpCtrl.text.trim(),
+                                          'status': status,
+                                          'confidentiality': confidentiality,
+                                        };
+                                        final res = await ApiService.post(ApiEndpoints.counselingRecordsSubmit, payload);
+                                        if (res.statusCode >= 200 && res.statusCode < 300) {
+                                          savedCount++;
+                                        } else {
+                                          try {
+                                            lastError = jsonDecode(res.body)['error']?.toString();
+                                          } catch (_) {}
+                                        }
+                                      }
+                                      if (savedCount > 0) {
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(this.context).showSnackBar(
+                                            SnackBar(
+                                              backgroundColor: AppColors.success,
+                                              content: Text('Catatan konseling $sessionType tersimpan untuk $savedCount siswa.'),
+                                            ),
+                                          );
+                                        }
+                                        _fetchRecords();
+                                      } else if (mounted) {
+                                        ScaffoldMessenger.of(this.context).showSnackBar(
+                                          SnackBar(
+                                            backgroundColor: AppColors.danger,
+                                            content: Text(lastError ?? 'Gagal menyimpan catatan konseling.'),
+                                          ),
+                                        );
+                                      }
+                                      return;
+                                    }
+
                                     final payload = {
                                       'bap_number': bapCtrl.text.trim(),
                                       'date': dateCtrl.text.trim(),
@@ -1302,7 +1606,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
         label: Text(
-          activeTab == 0 ? 'Buat Catatan BAP' : 'Catat Home Visit',
+          activeTab == 0 ? 'Buat Catatan Konseling' : 'Catat Home Visit',
           style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12.5),
         ),
       ),
@@ -1366,7 +1670,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                   controller: _recSearchCtrl,
                   onSubmitted: (_) => _fetchRecords(),
                   decoration: InputDecoration(
-                    hintText: 'Cari siswa, nomor BAP, atau permasalahan...',
+                    hintText: 'Cari siswa, kode layanan, atau permasalahan...',
                     hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textMuted),
                     prefixIcon: const Icon(Icons.search_rounded, size: 20, color: _accentBlue),
                     suffixIcon: IconButton(
@@ -1428,7 +1732,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                   const BkEmptyState(
                     icon: Icons.chat_bubble_outline_rounded,
                     title: 'Belum Ada Catatan Layanan Konseling',
-                    subtitle: 'Tekan tombol Buat Catatan BAP di kanan bawah untuk mencatat layanan konseling siswa.',
+                    subtitle: 'Tekan tombol Buat Catatan Konseling di kanan bawah untuk mencatat layanan konseling siswa.',
                     color: _accentBlue,
                   )
                 else
@@ -1452,7 +1756,7 @@ class _TeacherCounselingJournalScreenState extends State<TeacherCounselingJourna
                             children: [
                               Row(
                                 children: [
-                                  BkBadge(label: BkHelper.cleanStr(rec['bap_number'], 'BAP'), color: _accentBlue),
+                                  BkBadge(label: BkHelper.cleanStr(rec['bap_number'], 'LK-BK'), color: _accentBlue),
                                   const SizedBox(width: 6),
                                   BkBadge(label: rec['status']?.toString() ?? '-', color: stColor),
                                   const Spacer(),

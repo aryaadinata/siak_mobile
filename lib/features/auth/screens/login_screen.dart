@@ -39,19 +39,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _loadSavedApiUrl() async {
-    final savedUrl = await StorageService.getServerUrl();
-    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-      ApiEndpoints.setBaseUrl(savedUrl);
-    }
-    final savedCbtUrl = await StorageService.getCbtServerUrl();
-    if (savedCbtUrl != null && savedCbtUrl.trim().isNotEmpty) {
-      ApiEndpoints.setCbtBaseUrl(savedCbtUrl);
-    }
-    if (mounted) {
-      setState(() {
-        _apiUrlController.text = ApiEndpoints.baseUrl;
-        _cbtApiUrlController.text = ApiEndpoints.cbtBaseUrl;
-      });
+    if (ApiEndpoints.allowManualServerConfig) {
+      final savedUrl = await StorageService.getServerUrl();
+      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+        ApiEndpoints.setBaseUrl(savedUrl);
+      }
+      final savedCbtUrl = await StorageService.getCbtServerUrl();
+      if (savedCbtUrl != null && savedCbtUrl.trim().isNotEmpty) {
+        ApiEndpoints.setCbtBaseUrl(savedCbtUrl);
+      }
+      if (mounted) {
+        setState(() {
+          _apiUrlController.text = ApiEndpoints.baseUrl;
+          _cbtApiUrlController.text = ApiEndpoints.cbtBaseUrl;
+        });
+      }
     }
     // Muat logo & nama sistem terbaru dari pengaturan SIAK Web
     await SystemSettingsService.fetchAndSync();
@@ -198,8 +200,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    await _applyAndSaveSiakUrl();
-    await _applyAndSaveCbtUrl();
+    if (ApiEndpoints.allowManualServerConfig) {
+      await _applyAndSaveSiakUrl();
+      await _applyAndSaveCbtUrl();
+    }
 
     setState(() {
       _isLoading = true;
@@ -462,10 +466,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                if (ApiEndpoints.allowManualServerConfig) ...[
+                  const SizedBox(height: 16),
 
-                // Card Form Input Alamat API Server (SIAK :5000 & CBT :5005)
-                Container(
+                  // Card Form Input Alamat API Server (hanya tampil di mode Debug/Profile, tersembunyi di build Release)
+                  Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -624,6 +629,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                 ),
+                ],
                 const SizedBox(height: 20),
                 ValueListenableBuilder<SystemBranding>(
                   valueListenable: SystemSettingsService.brandingNotifier,

@@ -28,6 +28,7 @@ class _StudentBehaviorScreenState extends State<StudentBehaviorScreen>
   bool _loadingDisc = true;
   List<Map<String, dynamic>> _disciplineNotes = [];
   Map<String, dynamic> _discSummary = {};
+  String _violationMode = 'severity';
   String _discSourceFilter = 'all'; // 'all', 'homeroom', 'counselor'
 
   @override
@@ -102,10 +103,12 @@ class _StudentBehaviorScreenState extends State<StudentBehaviorScreen>
           final summary = (decoded['summary'] is Map<String, dynamic>)
               ? decoded['summary'] as Map<String, dynamic>
               : <String, dynamic>{};
+          final mode = decoded['violation_mode']?.toString() ?? 'severity';
           if (mounted) {
             setState(() {
               _disciplineNotes = notes;
               _discSummary = summary;
+              _violationMode = mode == 'points' ? 'points' : 'severity';
             });
           }
         }
@@ -295,21 +298,39 @@ class _StudentBehaviorScreenState extends State<StudentBehaviorScreen>
                 // Summary Bar
                 Row(
                   children: [
-                    Expanded(
-                      child: _miniKpi('Pelanggaran', '${_discSummary['total_violations'] ?? 0}', AppColors.danger),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _miniKpi('Pembinaan', '${_discSummary['total_guidance'] ?? 0}', AppColors.info),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _miniKpi(
-                        'Status',
-                        _disciplineNotes.isEmpty ? 'Bersih' : '${_disciplineNotes.length} Data',
-                        _disciplineNotes.isEmpty ? AppColors.success : AppColors.warning,
+                    if (_violationMode == 'points') ...[
+                      Expanded(
+                        child: _miniKpi(
+                          'Total Poin',
+                          '${_discSummary['total_points'] ?? 0}',
+                          AppColors.danger,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _miniKpi('Pelanggaran', '${_discSummary['total_violations'] ?? 0}', AppColors.warning),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _miniKpi('Pembinaan', '${_discSummary['total_guidance'] ?? 0}', AppColors.info),
+                      ),
+                    ] else ...[
+                      Expanded(
+                        child: _miniKpi('Pelanggaran', '${_discSummary['total_violations'] ?? 0}', AppColors.danger),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _miniKpi('Pembinaan', '${_discSummary['total_guidance'] ?? 0}', AppColors.info),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _miniKpi(
+                          'Status',
+                          _disciplineNotes.isEmpty ? 'Bersih' : '${_disciplineNotes.length} Data',
+                          _disciplineNotes.isEmpty ? AppColors.success : AppColors.warning,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -396,7 +417,20 @@ class _StudentBehaviorScreenState extends State<StudentBehaviorScreen>
                                       ),
                                     ),
                                   ),
-                                  if (sev.isNotEmpty)
+                                  if (_violationMode == 'points') ...[
+                                    if ((int.tryParse('${n['points'] ?? 0}') ?? 0) > 0)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.danger.withValues(alpha: 0.14),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          '+${n['points']} POIN',
+                                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.danger),
+                                        ),
+                                      ),
+                                  ] else if (sev.isNotEmpty)
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(

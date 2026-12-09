@@ -27,6 +27,9 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
 
   Map<String, dynamic>? _homeroomData;
   int? _selectedClassId;
+  String _violationMode = 'severity';
+  bool get _isPointsMode => _violationMode == 'points';
+  List<Map<String, dynamic>> _violationTypes = [];
 
   // Filters Tab Daftar Siswa
   String _searchStudentQuery = '';
@@ -100,6 +103,7 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
       }
 
       await _fetchHomeroomDetails();
+      _loadViolationModeAndTypes();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -108,6 +112,32 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
         });
       }
     }
+  }
+
+  Future<void> _loadViolationModeAndTypes() async {
+    try {
+      final spRes = await ApiService.get('${ApiEndpoints.baseUrl}/api/school-profile');
+      if (spRes.statusCode == 200) {
+        final spData = jsonDecode(spRes.body);
+        if (spData is Map<String, dynamic>) {
+          final mode = (spData['violation_mode'] ?? spData['data']?['violation_mode'] ?? 'severity').toString();
+          if (mounted) {
+            setState(() => _violationMode = mode == 'points' ? 'points' : 'severity');
+          }
+        }
+      }
+      final vtRes = await ApiService.get(ApiEndpoints.counselingViolationTypes);
+      if (vtRes.statusCode == 200) {
+        final vtData = jsonDecode(vtRes.body);
+        if (vtData is Map<String, dynamic> && mounted) {
+          setState(() {
+            _violationTypes = (vtData['violation_types'] as List<dynamic>? ?? [])
+                .whereType<Map<String, dynamic>>()
+                .toList();
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _fetchHomeroomDetails({int? classId}) async {
@@ -298,6 +328,8 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
     final isPrestasi = defaultCategory == 'Prestasi';
 
     int? selectedStudentId;
+    int? selectedViolationTypeId;
+    int selectedViolationPoints = 0;
     String dateStr = DateTime.now().toIso8601String().split('T')[0];
     String level = 'Sekolah';
     String status = 'Selesai';
@@ -456,6 +488,102 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
                               onChanged: (v) => setModalState(() => selectedStudentId = v),
                             ),
                             const SizedBox(height: 12),
+
+                            if (!isPrestasi && _isPointsMode) ...[
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFF1F2),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: const Color(0xFFFECDD3)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'Pilih Jenis Pelanggaran (Master Poin BK)',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: const Color(0xFF9F1239),
+                                          ),
+                                        ),
+                                        if (selectedViolationPoints > 0)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.danger,
+                                              borderRadius: BorderRadius.circular(99),
+                                            ),
+                                            child: Text(
+                                              '+$selectedViolationPoints Poin',
+                                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    DropdownButtonFormField<int?>(
+                                      initialValue: _violationTypes.any((vt) => _asInt(vt['id']) == selectedViolationTypeId)
+                                          ? selectedViolationTypeId
+                                          : null,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        filled: true,
+                                        fillColor: Colors.white,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                      ),
+                                      items: [
+                                        const DropdownMenuItem<int?>(
+                                          value: null,
+                                          child: Text('-- Pilih dari Master Poin --', style: TextStyle(fontSize: 12)),
+                                        ),
+                                        ..._violationTypes.map((vt) {
+                                          final id = _asInt(vt['id']);
+                                          final code = (vt['code']?.toString() ?? '').trim();
+                                          final pts = _asInt(vt['points']);
+                                          return DropdownMenuItem<int?>(
+                                            value: id,
+                                            child: Text(
+                                              '${code.isNotEmpty ? '[$code] ' : ''}${vt['title'] ?? '-'} (+$pts Poin)',
+                                              style: const TextStyle(fontSize: 12),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          );
+                                        }),
+                                      ],
+                                      onChanged: (val) {
+                                        setModalState(() {
+                                          selectedViolationTypeId = val;
+                                          if (val != null) {
+                                            final matched = _violationTypes.firstWhere(
+                                              (vt) => _asInt(vt['id']) == val,
+                                              orElse: () => {},
+                                            );
+                                            if (matched.isNotEmpty) {
+                                              titleCtrl.text = matched['title']?.toString() ?? '';
+                                              selectedViolationPoints = _asInt(matched['points']);
+                                            }
+                                          } else {
+                                            selectedViolationPoints = 0;
+                                          }
+                                        });
+                                      },
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      'Bobot poin mengikuti Master Poin resmi Guru BK (tidak dapat diubah oleh Wali Kelas).',
+                                      style: GoogleFonts.plusJakartaSans(fontSize: 10, color: const Color(0xFF9F1239)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
 
                             // Judul Prestasi / Pelanggaran
                             Text(
@@ -785,6 +913,7 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
                                           'certificate_name': isPrestasi && certificateName.isNotEmpty ? certificateName : null,
                                           'sanction': !isPrestasi ? sanctionCtrl.text.trim() : null,
                                           'follow_up': !isPrestasi ? followUpCtrl.text.trim() : null,
+                                          'violation_type_id': (!isPrestasi && _isPointsMode) ? selectedViolationTypeId : null,
                                           'status': status,
                                         };
                                         final res = await ApiService.post(ApiEndpoints.teacherHomeroomNotesSubmit, payload);
@@ -2071,6 +2200,20 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
                             ),
                           ),
                         ),
+                        if (_isPointsMode && _asInt(nt['points']) > 0) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.danger,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '+${_asInt(nt['points'])} Poin',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         Text((nt['date'] ?? '-').toString(), style: GoogleFonts.jetBrainsMono(fontSize: 11, color: AppColors.textMuted)),
                         const Spacer(),
@@ -2138,11 +2281,18 @@ class _TeacherHomeroomScreenState extends State<TeacherHomeroomScreen> with Sing
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: sevColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
-                          child: Text(sev.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: sevColor)),
-                        ),
+                        if (_isPointsMode)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(color: AppColors.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+                            child: Text('+${_asInt(v['points'])} POIN', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.danger)),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(color: sevColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+                            child: Text(sev.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: sevColor)),
+                          ),
                         Text((v['date'] ?? '-').toString(), style: GoogleFonts.jetBrainsMono(fontSize: 11, color: AppColors.textMuted)),
                       ],
                     ),

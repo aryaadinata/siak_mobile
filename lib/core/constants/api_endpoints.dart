@@ -1,11 +1,30 @@
 import 'package:flutter/foundation.dart';
 
 class ApiEndpoints {
-  // IP lokal Wi-Fi komputer saat ini: 192.168.100.18
+  /// URL API produksi yang ditanam saat build rilis via:
+  /// flutter build apk --release --dart-define=API_URL=https://api.sekolah.sch.id --dart-define=CBT_API_URL=https://apicbt.sekolah.sch.id
+  static const String _envApiUrl = String.fromEnvironment('API_URL', defaultValue: '');
+  static const String _envCbtApiUrl = String.fromEnvironment('CBT_API_URL', defaultValue: '');
+
+  /// Form pengaturan URL API hanya ditampilkan di mode debug/profile, otomatis hilang di build release (.apk/.ipa).
+  static const bool allowManualServerConfig = !kReleaseMode;
+
+  static String _initialUrl(String envUrl, String devFallback) {
+    final cleaned = _normalizeUrl(envUrl);
+    return cleaned.isNotEmpty ? cleaned : devFallback;
+  }
+
+  // IP lokal Wi-Fi komputer saat ini: 192.168.100.18 (fallback development)
   // Port FastAPI NextSiak: 5000 | Port Microservice CBT Mandiri: 5005
-  static String baseUrl = kIsWeb ? "http://localhost:5000" : "http://192.168.100.18:5000";
-  static String cbtBaseUrl = kIsWeb ? "http://localhost:5005" : "http://192.168.100.18:5005";
-  static bool _hasCustomCbtBaseUrl = false;
+  static String baseUrl = _initialUrl(
+    _envApiUrl,
+    kIsWeb ? "http://localhost:5000" : "http://192.168.100.18:5000",
+  );
+  static String cbtBaseUrl = _initialUrl(
+    _envCbtApiUrl,
+    kIsWeb ? "http://localhost:5005" : "http://192.168.100.18:5005",
+  );
+  static bool _hasCustomCbtBaseUrl = _envCbtApiUrl.trim().isNotEmpty;
 
   static String _normalizeUrl(String url) {
     var cleaned = url.trim();
@@ -268,12 +287,13 @@ class ApiEndpoints {
     return "$baseUrl/api/counselor/student-attendance-detail?${params.join('&')}";
   }
 
-  static String counselingClassesStudents({String? teacherId, int? academicYearId}) {
+  static String counselingClassesStudents({String? teacherId, int? academicYearId, bool includeAll = false}) {
     final params = <String>[];
     if (teacherId != null && teacherId.isNotEmpty) {
       params.add("teacher_id=${Uri.encodeQueryComponent(teacherId)}");
     }
     if (academicYearId != null) params.add("academic_year_id=$academicYearId");
+    if (includeAll) params.add("include_all=true");
     if (params.isEmpty) return "$baseUrl/api/counseling/classes/students";
     return "$baseUrl/api/counseling/classes/students?${params.join('&')}";
   }
@@ -287,6 +307,15 @@ class ApiEndpoints {
 
   static String get counselingViolationsSubmit => "$baseUrl/api/counseling/violations";
   static String counselingViolationById(int id) => "$baseUrl/api/counseling/violations/$id";
+
+  static String get counselingViolationTypes => "$baseUrl/api/counseling/violation-types";
+  static String counselingViolationTypeById(int id) => "$baseUrl/api/counseling/violation-types/$id";
+  static String counselingPointsRecap({int? academicYearId}) {
+    if (academicYearId != null) {
+      return "$baseUrl/api/counseling/violations/points-recap?academic_year_id=$academicYearId";
+    }
+    return "$baseUrl/api/counseling/violations/points-recap";
+  }
 
   static String counselingTeacherReports({
     String? teacherId,

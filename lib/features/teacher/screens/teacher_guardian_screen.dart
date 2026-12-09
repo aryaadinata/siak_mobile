@@ -1306,21 +1306,6 @@ class _TeacherGuardianScreenState extends State<TeacherGuardianScreen> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: TextButton.icon(
-              onPressed: _students.isEmpty ? null : () => _openNewLogModal(),
-              style: TextButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: Colors.grey.shade300,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: Text('Bimbingan', style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.bold)),
-            ),
-          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
             onPressed: _loadGuardianData,
@@ -1328,6 +1313,18 @@ class _TeacherGuardianScreenState extends State<TeacherGuardianScreen> {
           ),
         ],
       ),
+      floatingActionButton: _students.isEmpty
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openNewLogModal(),
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(
+                'Catat Bimbingan',
+                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12.5),
+              ),
+            ),
       body: _buildBody(),
     );
   }
@@ -2040,19 +2037,6 @@ class _TeacherGuardianScreenState extends State<TeacherGuardianScreen> {
                       onChanged: (v) => setState(() => _filterType = v ?? 'all'),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: _students.isEmpty ? null : () => _openNewLogModal(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Bimbingan', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                  ),
                 ],
               ),
             ],
@@ -2095,8 +2079,10 @@ class _TeacherGuardianScreenState extends State<TeacherGuardianScreen> {
               ],
             ),
           )
-        else
+        else ...[
           ...filtered.map(_buildLogCard),
+          const SizedBox(height: 76),
+        ],
       ],
     );
   }

@@ -9,13 +9,15 @@ import 'features/auth/screens/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final savedUrl = await StorageService.getServerUrl();
-  if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-    ApiEndpoints.setBaseUrl(savedUrl);
-  }
-  final savedCbtUrl = await StorageService.getCbtServerUrl();
-  if (savedCbtUrl != null && savedCbtUrl.trim().isNotEmpty) {
-    ApiEndpoints.setCbtBaseUrl(savedCbtUrl);
+  if (ApiEndpoints.allowManualServerConfig) {
+    final savedUrl = await StorageService.getServerUrl();
+    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+      ApiEndpoints.setBaseUrl(savedUrl);
+    }
+    final savedCbtUrl = await StorageService.getCbtServerUrl();
+    if (savedCbtUrl != null && savedCbtUrl.trim().isNotEmpty) {
+      ApiEndpoints.setCbtBaseUrl(savedCbtUrl);
+    }
   }
   await SystemSettingsService.loadCached();
   await TeacherScheduleNotificationService.initialize();

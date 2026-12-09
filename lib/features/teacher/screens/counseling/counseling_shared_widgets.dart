@@ -26,6 +26,7 @@ class BkStudentOption {
   final String parentRelation;
   final String parentPhone;
   final String parentAddress;
+  final bool isAssigned;
 
   const BkStudentOption({
     required this.id,
@@ -39,6 +40,7 @@ class BkStudentOption {
     this.parentRelation = 'Orang Tua (Ayah & Ibu)',
     this.parentPhone = '',
     this.parentAddress = '',
+    this.isAssigned = true,
   });
 }
 
@@ -134,12 +136,13 @@ class BkHelper {
   }) async {
     List<dynamic> rawList = [];
 
-    Future<List<dynamic>> tryFetchCounselingStudents({String? tid, int? ayId}) async {
+    Future<List<dynamic>> tryFetchCounselingStudents({String? tid, int? ayId, bool includeAll = false}) async {
       try {
         final res = await ApiService.get(
           ApiEndpoints.counselingClassesStudents(
             teacherId: tid,
             academicYearId: ayId,
+            includeAll: includeAll,
           ),
         );
         if (res.statusCode == 200) {
@@ -153,13 +156,13 @@ class BkHelper {
     }
 
     if (allSchoolStudents) {
-      // Ambil seluruh siswa aktif sekolah (termasuk kelas non-binaan) via endpoint counseling tanpa filter teacher_id
-      rawList = await tryFetchCounselingStudents(ayId: academicYearId);
+      // Ambil seluruh siswa aktif sekolah (termasuk kelas non-binaan), dengan siswa binaan di urutan teratas
+      rawList = await tryFetchCounselingStudents(tid: teacherId, ayId: academicYearId, includeAll: true);
       if (rawList.isEmpty && academicYearId != null) {
-        rawList = await tryFetchCounselingStudents();
+        rawList = await tryFetchCounselingStudents(tid: teacherId, includeAll: true);
       }
-      if (rawList.isEmpty && teacherId != null && teacherId.isNotEmpty) {
-        rawList = await tryFetchCounselingStudents(tid: teacherId, ayId: academicYearId);
+      if (rawList.isEmpty) {
+        rawList = await tryFetchCounselingStudents(ayId: academicYearId);
       }
     } else {
       // Ambil HANYA siswa dari kelas binaan Guru BK yang ditugaskan
@@ -202,6 +205,7 @@ class BkHelper {
         parentRelation: cleanStr(s['parent_relation'], 'Orang Tua (Ayah & Ibu)'),
         parentPhone: cleanStr(s['parent_phone']),
         parentAddress: cleanStr(s['parent_address']),
+        isAssigned: s['is_assigned'] != false,
       );
     }).where((s) => s.id > 0).toList();
   }
@@ -333,7 +337,7 @@ class BkHelper {
     Map<String, dynamic> school,
   ) async {
     final pdf = pw.Document();
-    final bapNo = cleanStr(record['bap_number'], 'BAP-BK');
+    final bapNo = cleanStr(record['bap_number'], 'LK-BK');
     final city = cleanStr(school['city'] ?? school['district'], 'Tempat');
     final dateIndo = formatDateIndo(record['date']?.toString(), longMonth: true);
 

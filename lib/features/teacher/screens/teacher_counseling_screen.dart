@@ -102,7 +102,7 @@ class TeacherCounselingScreen extends StatelessWidget {
           _buildTile(
             context,
             title: 'Jurnal Konseling & Kunjungan Rumah',
-            subtitle: 'Catatan konseling BAP, Home Visit & cetak laporan PDF',
+            subtitle: 'Catatan layanan konseling, Home Visit & cetak laporan PDF',
             icon: Icons.forum_rounded,
             color: const Color(0xFF1B3B6F),
             screen: const TeacherCounselingJournalScreen(),

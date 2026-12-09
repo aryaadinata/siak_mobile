@@ -41,6 +41,10 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
   bool _loadingViolations = true;
   List<Map<String, dynamic>> _violations = [];
   Map<String, dynamic> _violationStats = {};
+  String _violationMode = 'severity';
+  bool get _isPointsMode => _violationMode == 'points';
+  List<Map<String, dynamic>> _violationTypes = [];
+  List<Map<String, dynamic>> _pointsRecap = [];
   String _severityFilter = 'all';
   String _violationStatusFilter = 'all';
   String _violationClassFilter = 'all';
@@ -85,7 +89,46 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
       _fetchViolations(),
       _fetchReports(),
       _loadStudentOptions(),
+      _fetchViolationTypes(),
+      _fetchPointsRecap(),
     ]);
+  }
+
+  Future<void> _fetchViolationTypes() async {
+    try {
+      final res = await ApiService.get(ApiEndpoints.counselingViolationTypes);
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic> && mounted) {
+          setState(() {
+            _violationTypes = (decoded['violation_types'] as List<dynamic>? ?? [])
+                .whereType<Map<String, dynamic>>()
+                .toList();
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _fetchPointsRecap() async {
+    try {
+      final res = await ApiService.get(
+        ApiEndpoints.counselingPointsRecap(academicYearId: _ay.id),
+      );
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic> && mounted) {
+          setState(() {
+            _pointsRecap = (decoded['recap'] as List<dynamic>? ?? [])
+                .whereType<Map<String, dynamic>>()
+                .toList();
+            if (decoded['violation_mode'] == 'points' || decoded['violation_mode'] == 'severity') {
+              _violationMode = decoded['violation_mode'].toString();
+            }
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadStudentOptions() async {
@@ -112,6 +155,9 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
             _violationStats = decoded['stats'] is Map<String, dynamic>
                 ? Map<String, dynamic>.from(decoded['stats'])
                 : {};
+            if (decoded['violation_mode'] == 'points' || decoded['violation_mode'] == 'severity') {
+              _violationMode = decoded['violation_mode'].toString();
+            }
           });
         }
       }
@@ -257,6 +303,10 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
     final descCtrl = TextEditingController(text: isEdit ? (existing['description']?.toString() ?? '') : '');
     final actionCtrl = TextEditingController(text: isEdit ? (existing['action_taken']?.toString() ?? '') : '');
     final notesCtrl = TextEditingController(text: isEdit ? (existing['notes']?.toString() ?? '') : '');
+    int? selectedTypeId = isEdit && existing['violation_type_id'] != null
+        ? BkHelper.asInt(existing['violation_type_id'])
+        : null;
+    int selectedPoints = isEdit ? BkHelper.asInt(existing['points']) : 0;
     String severity = isEdit ? (existing['severity_level']?.toString().toLowerCase() ?? 'ringan') : 'ringan';
     String status = isEdit ? (existing['status']?.toString() ?? 'Proses') : 'Proses';
     bool saving = false;
@@ -360,77 +410,153 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
                         ),
                         const SizedBox(height: 12),
 
-                        // Template Pelanggaran Umum
-                        Text(
-                          'Pilihan Cepat Pelanggaran Umum:',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: _commonViolations.map((tpl) {
-                            final clr = _severityColor(tpl['level']);
-                            return InkWell(
-                              onTap: () => setModalState(() {
-                                titleCtrl.text = tpl['title']!;
-                                severity = tpl['level']!;
-                              }),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: clr.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: clr.withValues(alpha: 0.3)),
-                                ),
-                                child: Text(
-                                  tpl['title']!,
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: clr),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 12),
-
-                        TextField(
-                          controller: titleCtrl,
-                          decoration: bkInputDecoration('Jenis / Judul Pelanggaran *', hint: 'Contoh: Terlambat Masuk Sekolah'),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Tingkat Pelanggaran
-                        Text(
-                          'Tingkat Pelanggaran *',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            for (final lvl in const [('ringan', 'Ringan'), ('sedang', 'Sedang'), ('berat', 'Berat')])
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                                  child: ChoiceChip(
-                                    label: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(lvl.$2, textAlign: TextAlign.center),
+                        if (_isPointsMode) ...[
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: _accentRose.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: _accentRose.withValues(alpha: 0.25)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Jenis Pelanggaran (Master Poin) *',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textPrimary,
+                                      ),
                                     ),
-                                    selected: severity == lvl.$1,
-                                    selectedColor: _severityColor(lvl.$1),
-                                    labelStyle: GoogleFonts.plusJakartaSans(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: severity == lvl.$1 ? Colors.white : AppColors.textPrimary,
+                                    BkBadge(label: '+$selectedPoints Poin', color: _accentRose),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<int?>(
+                                  initialValue: _violationTypes.any((vt) => BkHelper.asInt(vt['id']) == selectedTypeId)
+                                      ? selectedTypeId
+                                      : null,
+                                  isExpanded: true,
+                                  decoration: bkInputDecoration('Pilih Jenis Pelanggaran'),
+                                  items: [
+                                    const DropdownMenuItem<int?>(
+                                      value: null,
+                                      child: Text('-- Pilih Jenis Pelanggaran --', overflow: TextOverflow.ellipsis),
                                     ),
-                                    onSelected: (_) => setModalState(() => severity = lvl.$1),
+                                    ..._violationTypes.map((vt) {
+                                      final id = BkHelper.asInt(vt['id']);
+                                      final code = (vt['code']?.toString() ?? '').trim();
+                                      final pts = BkHelper.asInt(vt['points']);
+                                      return DropdownMenuItem<int?>(
+                                        value: id,
+                                        child: Text(
+                                          '${code.isNotEmpty ? '[$code] ' : ''}${vt['title'] ?? '-'} (+$pts Poin)',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12.5),
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                  onChanged: (val) {
+                                    setModalState(() {
+                                      selectedTypeId = val;
+                                      if (val != null) {
+                                        final matched = _violationTypes.firstWhere(
+                                          (vt) => BkHelper.asInt(vt['id']) == val,
+                                          orElse: () => {},
+                                        );
+                                        if (matched.isNotEmpty) {
+                                          titleCtrl.text = matched['title']?.toString() ?? '';
+                                          selectedPoints = BkHelper.asInt(matched['points']);
+                                        }
+                                      } else {
+                                        titleCtrl.text = '';
+                                        selectedPoints = 0;
+                                      }
+                                    });
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ] else ...[
+                          // Template Pelanggaran Umum
+                          Text(
+                            'Pilihan Cepat Pelanggaran Umum:',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: _commonViolations.map((tpl) {
+                              final clr = _severityColor(tpl['level']);
+                              return InkWell(
+                                onTap: () => setModalState(() {
+                                  titleCtrl.text = tpl['title']!;
+                                  severity = tpl['level']!;
+                                }),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: clr.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: clr.withValues(alpha: 0.3)),
+                                  ),
+                                  child: Text(
+                                    tpl['title']!,
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: clr),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 12),
+
+                          TextField(
+                            controller: titleCtrl,
+                            decoration: bkInputDecoration('Jenis / Judul Pelanggaran *', hint: 'Contoh: Terlambat Masuk Sekolah'),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // Tingkat Pelanggaran
+                          Text(
+                            'Tingkat Pelanggaran *',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              for (final lvl in const [('ringan', 'Ringan'), ('sedang', 'Sedang'), ('berat', 'Berat')])
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                                    child: ChoiceChip(
+                                      label: SizedBox(
+                                        width: double.infinity,
+                                        child: Text(lvl.$2, textAlign: TextAlign.center),
+                                      ),
+                                      selected: severity == lvl.$1,
+                                      selectedColor: _severityColor(lvl.$1),
+                                      labelStyle: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: severity == lvl.$1 ? Colors.white : AppColors.textPrimary,
+                                      ),
+                                      onSelected: (_) => setModalState(() => severity = lvl.$1),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
 
                         TextField(
                           controller: descCtrl,
@@ -507,6 +633,8 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
                                       'student_id': selectedStudentId,
                                       'date': dateCtrl.text.trim(),
                                       'title': titleCtrl.text.trim(),
+                                      'violation_type_id': _isPointsMode ? selectedTypeId : null,
+                                      'points': _isPointsMode ? selectedPoints : 0,
                                       'severity_level': severity,
                                       'description': descCtrl.text.trim(),
                                       'action_taken': actionCtrl.text.trim(),
@@ -924,6 +1052,8 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
             onPressed: () {
               if (activeTab == 0) {
                 _fetchViolations();
+                _fetchViolationTypes();
+                _fetchPointsRecap();
               } else {
                 _fetchReports();
               }
@@ -963,6 +1093,352 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
     );
   }
 
+  Future<void> _openMasterPointsSheet() async {
+    await _fetchViolationTypes();
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.8,
+          maxChildSize: 0.94,
+          minChildSize: 0.5,
+          builder: (_, scrollCtrl) => Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.shield_rounded, color: _accentRose, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Master Poin Pelanggaran (${_violationTypes.length})',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await _openViolationTypeFormDialog();
+                        await _fetchViolationTypes();
+                        if (context.mounted) setSheetState(() {});
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 16, color: _accentRose),
+                      label: const Text('Tambah', style: TextStyle(color: _accentRose, fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: AppColors.border),
+              Expanded(
+                child: _violationTypes.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Belum ada master jenis pelanggaran.\nKetuk "+ Tambah" di kanan atas.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textMuted),
+                        ),
+                      )
+                    : ListView.separated(
+                        controller: scrollCtrl,
+                        padding: const EdgeInsets.all(14),
+                        itemCount: _violationTypes.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final vt = _violationTypes[idx];
+                          final code = (vt['code']?.toString() ?? '').trim();
+                          final desc = (vt['description']?.toString() ?? '').trim();
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          if (code.isNotEmpty) ...[
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: Border.all(color: AppColors.border),
+                                              ),
+                                              child: Text(code, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
+                                            ),
+                                            const SizedBox(width: 6),
+                                          ],
+                                          BkBadge(label: '+${BkHelper.asInt(vt['points'])} Poin', color: _accentRose),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        vt['title']?.toString() ?? '-',
+                                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13),
+                                      ),
+                                      if (desc.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(desc, style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: AppColors.textSecondary)),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Edit',
+                                  onPressed: () async {
+                                    await _openViolationTypeFormDialog(existing: vt);
+                                    await _fetchViolationTypes();
+                                    if (context.mounted) setSheetState(() {});
+                                  },
+                                  icon: const Icon(Icons.edit_outlined, size: 18, color: _accentIndigo),
+                                ),
+                                IconButton(
+                                  tooltip: 'Hapus',
+                                  onPressed: () async {
+                                    final ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (dCtx) => AlertDialog(
+                                        title: const Text('Hapus Jenis Pelanggaran?'),
+                                        content: Text('Hapus "${vt['title']}" dari master poin?'),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Batal')),
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(dCtx, true),
+                                            child: const Text('Hapus', style: TextStyle(color: _accentRose, fontWeight: FontWeight.bold)),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (ok == true) {
+                                      await ApiService.delete(ApiEndpoints.counselingViolationTypeById(BkHelper.asInt(vt['id'])));
+                                      await _fetchViolationTypes();
+                                      if (context.mounted) setSheetState(() {});
+                                    }
+                                  },
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 18, color: _accentRose),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openViolationTypeFormDialog({Map<String, dynamic>? existing}) async {
+    final isEdit = existing != null;
+    final codeCtrl = TextEditingController(text: existing?['code']?.toString() ?? '');
+    final titleCtrl = TextEditingController(text: existing?['title']?.toString() ?? '');
+    final pointsCtrl = TextEditingController(text: isEdit ? '${BkHelper.asInt(existing['points'])}' : '5');
+    final descCtrl = TextEditingController(text: existing?['description']?.toString() ?? '');
+    bool saving = false;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            isEdit ? 'Edit Master Poin' : 'Tambah Jenis & Poin',
+            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: codeCtrl,
+                        decoration: bkInputDecoration('Kode', hint: 'P01'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: pointsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: bkInputDecoration('Bobot Poin *'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: bkInputDecoration('Nama Jenis Pelanggaran *', hint: 'Contoh: Terlambat Masuk Sekolah'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: bkInputDecoration('Keterangan / Sanksi Standar (Opsional)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Batal')),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (titleCtrl.text.trim().isEmpty) return;
+                      setModalState(() => saving = true);
+                      try {
+                        final payload = {
+                          'code': codeCtrl.text.trim(),
+                          'title': titleCtrl.text.trim(),
+                          'points': int.tryParse(pointsCtrl.text.trim()) ?? 0,
+                          'description': descCtrl.text.trim(),
+                        };
+                        final res = isEdit
+                            ? await ApiService.put(
+                                ApiEndpoints.counselingViolationTypeById(BkHelper.asInt(existing['id'])),
+                                payload,
+                              )
+                            : await ApiService.post(ApiEndpoints.counselingViolationTypes, payload);
+                        if (res.statusCode >= 200 && res.statusCode < 300 && ctx.mounted) {
+                          Navigator.pop(ctx);
+                        }
+                      } finally {
+                        if (context.mounted) setModalState(() => saving = false);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: _accentRose, foregroundColor: Colors.white),
+              child: Text(saving ? 'Menyimpan...' : 'Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPointsRecapSheet() async {
+    await _fetchPointsRecap();
+    if (!mounted) return;
+    final searchCtrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final q = searchCtrl.text.trim().toLowerCase();
+          final items = _pointsRecap.where((r) {
+            if (q.isEmpty) return true;
+            return (r['student_name']?.toString().toLowerCase() ?? '').contains(q) ||
+                (r['student_nis']?.toString().toLowerCase() ?? '').contains(q) ||
+                (r['class_name']?.toString().toLowerCase() ?? '').contains(q);
+          }).toList();
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.8,
+            maxChildSize: 0.94,
+            minChildSize: 0.5,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Rekap Poin Pelanggaran Siswa (${items.length})',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: searchCtrl,
+                        onChanged: (_) => setSheetState(() {}),
+                        decoration: bkInputDecoration('Cari nama siswa, NIS, atau kelas...', prefixIcon: Icons.search_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppColors.border),
+                Expanded(
+                  child: items.isEmpty
+                      ? Center(
+                          child: Text(
+                            'Belum ada akumulasi poin pelanggaran siswa.',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollCtrl,
+                          padding: const EdgeInsets.all(14),
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, idx) {
+                            final r = items[idx];
+                            final pts = BkHelper.asInt(r['total_points']);
+                            final ptsColor = pts >= 50
+                                ? _accentRose
+                                : pts >= 20
+                                    ? AppColors.warning
+                                    : _accentIndigo;
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          r['student_name']?.toString() ?? '-',
+                                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13),
+                                        ),
+                                        Text(
+                                          'Kelas ${r['class_name'] ?? '-'} • NIS ${r['student_nis'] ?? '-'} • ${BkHelper.asInt(r['total_violations'])} Kasus',
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppColors.textSecondary),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  BkBadge(label: '$pts Poin', color: ptsColor),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildViolationsTab() {
     final filtered = _filteredViolations;
     return RefreshIndicator(
@@ -972,6 +1448,48 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
               children: [
+                if (_isPointsMode) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openMasterPointsSheet,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _accentRose,
+                            side: const BorderSide(color: _accentRose),
+                            backgroundColor: _accentRose.withValues(alpha: 0.06),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                          ),
+                          icon: const Icon(Icons.shield_outlined, size: 17),
+                          label: Text(
+                            'Master Poin (${_violationTypes.length})',
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openPointsRecapSheet,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _accentIndigo,
+                            side: const BorderSide(color: _accentIndigo),
+                            backgroundColor: _accentIndigo.withValues(alpha: 0.06),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                          ),
+                          icon: const Icon(Icons.leaderboard_rounded, size: 17),
+                          label: Text(
+                            'Rekap Poin (${_pointsRecap.length})',
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 BkKpiGrid2x2(
                   children: [
                     BkStatCard(
@@ -1123,7 +1641,10 @@ class _TeacherCounselingDisciplineScreenState extends State<TeacherCounselingDis
                             children: [
                               Row(
                                 children: [
-                                  BkBadge(label: _severityLabel(v['severity_level']?.toString()), color: sevColor),
+                                  if (_isPointsMode)
+                                    BkBadge(label: '+${BkHelper.asInt(v['points'])} Poin', color: _accentRose)
+                                  else
+                                    BkBadge(label: _severityLabel(v['severity_level']?.toString()), color: sevColor),
                                   const SizedBox(width: 6),
                                   BkBadge(label: v['status']?.toString() ?? 'Proses', color: stColor),
                                   const Spacer(),
