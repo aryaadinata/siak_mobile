@@ -1755,19 +1755,26 @@ class _TeacherJournalScreenState extends State<TeacherJournalScreen> {
               didTriggerLoad = true;
               Future(() async {
                 try {
+                  final sessionDate = (session['date'] ?? '').toString();
                   final res = await ApiService.get(
-                    ApiEndpoints.classStudents(classId, academicYearId: _selectedYearId),
+                    ApiEndpoints.classStudents(
+                      classId,
+                      academicYearId: _selectedYearId,
+                      date: sessionDate.isNotEmpty ? sessionDate : null,
+                    ),
                   );
                   if (res.statusCode == 200) {
                     final decoded = jsonDecode(res.body);
                     final list = decoded is List ? decoded : <dynamic>[];
                     students = list.whereType<Map<String, dynamic>>().map((s) {
                       final sid = int.tryParse((s['id'] ?? '').toString()) ?? 0;
+                      final isPkl = s['is_pkl'] == true;
                       return {
                         'student_id': sid,
                         'name': (s['name'] ?? 'Siswa').toString(),
                         'nis': (s['studentId'] ?? s['nis'] ?? '-').toString(),
-                        'status': existingMap[sid] ?? 'H',
+                        'status': existingMap[sid] ?? (isPkl ? 'D' : 'H'),
+                        'is_pkl': isPkl,
                       };
                     }).toList();
                   }
@@ -1863,7 +1870,7 @@ class _TeacherJournalScreenState extends State<TeacherJournalScreen> {
                                   : () {
                                       setModalState(() {
                                         for (final s in students) {
-                                          s['status'] = 'H';
+                                          s['status'] = s['is_pkl'] == true ? 'D' : 'H';
                                         }
                                       });
                                     },
@@ -1956,11 +1963,36 @@ class _TeacherJournalScreenState extends State<TeacherJournalScreen> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text(
-                                                st['name'] as String,
-                                                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 12.5, color: AppColors.textPrimary),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      st['name'] as String,
+                                                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 12.5, color: AppColors.textPrimary),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  if (st['is_pkl'] == true) ...[
+                                                    const SizedBox(width: 5),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFFF3E8FF),
+                                                        borderRadius: BorderRadius.circular(99),
+                                                        border: Border.all(color: const Color(0xFFD8B4FE)),
+                                                      ),
+                                                      child: Text(
+                                                        'PKL',
+                                                        style: GoogleFonts.plusJakartaSans(
+                                                          fontSize: 9,
+                                                          fontWeight: FontWeight.w800,
+                                                          color: const Color(0xFF7E22CE),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                               Text(
                                                 'NIS: ${st['nis']}',

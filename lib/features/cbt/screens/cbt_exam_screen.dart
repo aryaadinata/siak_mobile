@@ -73,6 +73,7 @@ class _CbtExamScreenState extends State<CbtExamScreen> with WidgetsBindingObserv
   Timer? _countdownTimer;
   Timer? _heartbeatTimer;
   Timer? _timeAwayTimer;
+  DateTime? _awayStartedAt;
   Timer? _warningClearTimer;
   DateTime? _lastViolationSentAt;
   DateTime? _examEnteredAt;
@@ -252,7 +253,10 @@ class _CbtExamScreenState extends State<CbtExamScreen> with WidgetsBindingObserv
 
   void _handleAwayStart(String violationType) {
     if (_isLocked || _isCompleted || _isSubmitting || !_acEnabled) return;
-    if (mounted && !_isOffscreen) {
+    // Cegah pencatatan ganda (misal inactive + paused pada 1x perpindahan aplikasi)
+    if (_isOffscreen) return;
+    _awayStartedAt = DateTime.now();
+    if (mounted) {
       setState(() => _isOffscreen = true);
     }
     _reportViolation(violationType);
@@ -269,10 +273,19 @@ class _CbtExamScreenState extends State<CbtExamScreen> with WidgetsBindingObserv
   }
 
   void _handleAwayEnd() {
+    final startedAt = _awayStartedAt;
+    _awayStartedAt = null;
     _timeAwayTimer?.cancel();
     _timeAwayTimer = null;
     if (mounted && _isOffscreen) {
       setState(() => _isOffscreen = false);
+    }
+    // Cek durasi nyata saat kembali ke aplikasi (mengantisipasi OS menunda Timer di background)
+    if (startedAt != null && _acAutoLock && _acMaxViolations > 1 && !_isLocked && !_isCompleted) {
+      final limitSec = _acTimeAwaySeconds < 1 ? 5 : _acTimeAwaySeconds;
+      if (DateTime.now().difference(startedAt).inSeconds >= limitSec) {
+        _reportViolation('time_away_timeout');
+      }
     }
   }
 

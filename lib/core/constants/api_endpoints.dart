@@ -231,9 +231,10 @@ class ApiEndpoints {
     return "$baseUrl/api/teacher/journals/monthly-stats?${params.join('&')}";
   }
 
-  static String classStudents(int classId, {int? academicYearId}) {
+  static String classStudents(int classId, {int? academicYearId, String? date}) {
     final params = <String>["class_id=$classId"];
     if (academicYearId != null) params.add("academic_year_id=$academicYearId");
+    if (date != null && date.isNotEmpty) params.add("date=$date");
     return "$baseUrl/list/students?${params.join('&')}";
   }
 
